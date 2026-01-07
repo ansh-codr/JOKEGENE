@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { Heart, Copy, Share2, RefreshCw, Check } from "lucide-react";
+import { Heart, Copy, Share2, RefreshCw, Check, ThumbsUp, ThumbsDown } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { soundEffects } from "@/lib/soundEffects";
 import type { JokeCategory } from "./CategoryFilter";
 
 interface Joke {
@@ -8,6 +9,14 @@ interface Joke {
   setup: string;
   punchline: string;
   category: JokeCategory;
+}
+
+interface JokeRatings {
+  [jokeId: number]: {
+    upvotes: number;
+    downvotes: number;
+    userVote: 'up' | 'down' | null;
+  };
 }
 
 const jokeDatabase: Joke[] = [
@@ -70,16 +79,24 @@ interface JokeCardProps {
 const JokeCard = ({ activeCategories }: JokeCardProps) => {
   const [currentJoke, setCurrentJoke] = useState<Joke | null>(null);
   const [favorites, setFavorites] = useState<number[]>([]);
+  const [ratings, setRatings] = useState<JokeRatings>({});
   const [showPunchline, setShowPunchline] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isDrumRolling, setIsDrumRolling] = useState(false);
 
-  // Load favorites from localStorage
+  // Load favorites and ratings from localStorage
   useEffect(() => {
     const savedFavorites = localStorage.getItem("jokeFavorites");
     if (savedFavorites) {
       setFavorites(JSON.parse(savedFavorites));
     }
+    
+    const savedRatings = localStorage.getItem("jokeRatings");
+    if (savedRatings) {
+      setRatings(JSON.parse(savedRatings));
+    }
+    
     generateNewJoke();
   }, []);
 
@@ -89,9 +106,12 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
     return jokeDatabase.filter(joke => activeCategories.includes(joke.category));
   };
 
-  const generateNewJoke = () => {
+  const generateNewJoke = async () => {
     setIsLoading(true);
     setShowPunchline(false);
+    
+    // Play click sound
+    soundEffects.playClick();
     
     setTimeout(() => {
       const filteredJokes = getFilteredJokes();
@@ -103,8 +123,66 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
     }, 400);
   };
 
+  const revealPunchline = async () => {
+    // Play drum roll then rimshot
+    setIsDrumRolling(true);
+    await soundEffects.playDrumRoll(1.2);
+    
+    setTimeout(async () => {
+      setShowPunchline(true);
+      setIsDrumRolling(false);
+      await soundEffects.playRimshot();
+    }, 1200);
+  };
+
+  const handleVote = async (voteType: 'up' | 'down') => {
+    if (!currentJoke) return;
+    
+    const currentRating = ratings[currentJoke.id] || { upvotes: 0, downvotes: 0, userVote: null };
+    
+    let newRating = { ...currentRating };
+    
+    // If user already voted the same way, remove vote
+    if (currentRating.userVote === voteType) {
+      newRating.userVote = null;
+      if (voteType === 'up') newRating.upvotes--;
+      else newRating.downvotes--;
+    } 
+    // If user voted opposite way, switch vote
+    else if (currentRating.userVote !== null) {
+      if (voteType === 'up') {
+        newRating.upvotes++;
+        newRating.downvotes--;
+      } else {
+        newRating.upvotes--;
+        newRating.downvotes++;
+      }
+      newRating.userVote = voteType;
+      
+      // Play sound
+      if (voteType === 'up') await soundEffects.playUpvote();
+      else await soundEffects.playDownvote();
+    }
+    // First vote
+    else {
+      newRating.userVote = voteType;
+      if (voteType === 'up') newRating.upvotes++;
+      else newRating.downvotes++;
+      
+      // Play sound
+      if (voteType === 'up') await soundEffects.playUpvote();
+      else await soundEffects.playDownvote();
+    }
+    
+    const newRatings = { ...ratings, [currentJoke.id]: newRating };
+    setRatings(newRatings);
+    localStorage.setItem("jokeRatings", JSON.stringify(newRatings));
+  };
+
   const toggleFavorite = () => {
     if (!currentJoke) return;
+    
+    soundEffects.playClick();
     
     const newFavorites = favorites.includes(currentJoke.id)
       ? favorites.filter(id => id !== currentJoke.id)
@@ -123,6 +201,8 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
   const copyToClipboard = async () => {
     if (!currentJoke) return;
     
+    soundEffects.playClick();
+    
     const jokeText = `${currentJoke.setup}\n${currentJoke.punchline}`;
     await navigator.clipboard.writeText(jokeText);
     setCopied(true);
@@ -134,29 +214,78 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
 
   const shareToTwitter = () => {
     if (!currentJoke) return;
+    soundEffects.playClick();
     const text = encodeURIComponent(`${currentJoke.setup} ${currentJoke.punchline} 😂\n\nvia JokeBox`);
     window.open(`https://twitter.com/intent/tweet?text=${text}`, "_blank");
   };
 
   const shareToWhatsApp = () => {
     if (!currentJoke) return;
+    soundEffects.playClick();
     const text = encodeURIComponent(`${currentJoke.setup}\n${currentJoke.punchline} 😂`);
     window.open(`https://wa.me/?text=${text}`, "_blank");
   };
 
   const isFavorite = currentJoke ? favorites.includes(currentJoke.id) : false;
+  const currentRating = currentJoke ? (ratings[currentJoke.id] || { upvotes: 0, downvotes: 0, userVote: null }) : null;
+  const netScore = currentRating ? currentRating.upvotes - currentRating.downvotes : 0;
 
   return (
     <div className="relative">
       {/* Main Joke Card */}
       <div className="glass-card shadow-clay-card p-6 sm:p-10 transition-all duration-500 hover:shadow-clay-card-hover group">
-        {/* Category Badge */}
-        {currentJoke && (
-          <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-sm font-bold mb-6 badge-${currentJoke.category}`}>
-            <span>{categoryEmojis[currentJoke.category]}</span>
-            <span>{categoryLabels[currentJoke.category]}</span>
-          </div>
-        )}
+        {/* Top Row: Category & Rating */}
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          {/* Category Badge */}
+          {currentJoke && (
+            <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-sm font-bold badge-${currentJoke.category}`}>
+              <span>{categoryEmojis[currentJoke.category]}</span>
+              <span>{categoryLabels[currentJoke.category]}</span>
+            </div>
+          )}
+
+          {/* Rating Display */}
+          {currentJoke && currentRating && (
+            <div className="flex items-center gap-3">
+              {/* Upvote */}
+              <button
+                onClick={() => handleVote('up')}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border font-semibold transition-all duration-200 hover:-translate-y-0.5 active:scale-95 ${
+                  currentRating.userVote === 'up'
+                    ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400'
+                    : 'bg-muted/30 border-white/5 text-muted-foreground hover:bg-emerald-500/10 hover:text-emerald-400'
+                }`}
+              >
+                <ThumbsUp className={`w-4 h-4 ${currentRating.userVote === 'up' ? 'fill-current' : ''}`} />
+                <span className="text-sm">{currentRating.upvotes}</span>
+              </button>
+
+              {/* Score Indicator */}
+              <div className={`px-3 py-2 rounded-xl font-display font-bold text-sm ${
+                netScore > 0 
+                  ? 'bg-emerald-500/10 text-emerald-400' 
+                  : netScore < 0 
+                    ? 'bg-rose-500/10 text-rose-400'
+                    : 'bg-muted/30 text-muted-foreground'
+              }`}>
+                {netScore > 0 ? '+' : ''}{netScore}
+              </div>
+
+              {/* Downvote */}
+              <button
+                onClick={() => handleVote('down')}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border font-semibold transition-all duration-200 hover:-translate-y-0.5 active:scale-95 ${
+                  currentRating.userVote === 'down'
+                    ? 'bg-rose-500/20 border-rose-500/30 text-rose-400'
+                    : 'bg-muted/30 border-white/5 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-400'
+                }`}
+              >
+                <ThumbsDown className={`w-4 h-4 ${currentRating.userVote === 'down' ? 'fill-current' : ''}`} />
+                <span className="text-sm">{currentRating.downvotes}</span>
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Joke Content */}
         <div className="min-h-[200px] flex flex-col justify-center">
@@ -179,10 +308,15 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
                 </p>
               ) : (
                 <button
-                  onClick={() => setShowPunchline(true)}
-                  className="self-start px-6 py-3 rounded-2xl bg-muted/50 border border-white/10 text-muted-foreground font-semibold transition-all duration-300 hover:bg-muted hover:text-foreground hover:-translate-y-1 active:scale-95"
+                  onClick={revealPunchline}
+                  disabled={isDrumRolling}
+                  className={`self-start px-6 py-3 rounded-2xl border text-muted-foreground font-semibold transition-all duration-300 active:scale-95 ${
+                    isDrumRolling 
+                      ? 'bg-primary/20 border-primary/30 text-primary animate-pulse' 
+                      : 'bg-muted/50 border-white/10 hover:bg-muted hover:text-foreground hover:-translate-y-1'
+                  }`}
                 >
-                  👆 Tap to reveal punchline
+                  {isDrumRolling ? '🥁 Drum roll...' : '👆 Tap to reveal punchline'}
                 </button>
               )}
             </>

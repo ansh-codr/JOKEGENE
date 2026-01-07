@@ -4,6 +4,7 @@ import BackgroundBlobs from "@/components/BackgroundBlobs";
 import Header from "@/components/Header";
 import CategoryFilter, { JokeCategory } from "@/components/CategoryFilter";
 import JokeCard from "@/components/JokeCard";
+import JokeOfTheDay from "@/components/JokeOfTheDay";
 import SubmitJokeModal from "@/components/SubmitJokeModal";
 import FavoritesPanel from "@/components/FavoritesPanel";
 import Footer from "@/components/Footer";
@@ -58,6 +59,11 @@ const Index = () => {
               My Favorites
             </button>
           </div>
+        </section>
+
+        {/* Joke of the Day */}
+        <section className="max-w-3xl mx-auto mb-12">
+          <JokeOfTheDay />
         </section>
 
         {/* Filters */}
