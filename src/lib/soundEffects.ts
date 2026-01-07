@@ -196,6 +196,64 @@ class SoundEffects {
     osc.start(now);
     osc.stop(now + 0.15);
   }
+
+  // Slot machine spinning sound
+  async playSlotMachine(): Promise<void> {
+    const ctx = this.getContext();
+    const now = ctx.currentTime;
+    
+    const spinDuration = 2;
+    const initialInterval = 0.03;
+    const finalInterval = 0.15;
+    
+    let time = 0;
+    let interval = initialInterval;
+    
+    while (time < spinDuration) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(800 + Math.random() * 400, now + time);
+      
+      gain.gain.setValueAtTime(0.08, now + time);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + time + 0.02);
+      
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      
+      osc.start(now + time);
+      osc.stop(now + time + 0.02);
+      
+      time += interval;
+      interval = initialInterval + (finalInterval - initialInterval) * (time / spinDuration);
+    }
+  }
+
+  // Jackpot celebration sound
+  async playJackpot(): Promise<void> {
+    const ctx = this.getContext();
+    const now = ctx.currentTime;
+    
+    const notes = [523.25, 587.33, 659.25, 698.46, 783.99, 880, 987.77, 1046.5];
+    
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, now + i * 0.1);
+      gain.gain.linearRampToValueAtTime(0.15, now + i * 0.1 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + i * 0.1 + 0.3);
+      
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      
+      osc.start(now + i * 0.1);
+      osc.stop(now + i * 0.1 + 0.3);
+    });
+  }
 }
 
 export const soundEffects = new SoundEffects();

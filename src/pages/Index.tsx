@@ -7,6 +7,7 @@ import JokeCard from "@/components/JokeCard";
 import JokeOfTheDay from "@/components/JokeOfTheDay";
 import SubmitJokeModal from "@/components/SubmitJokeModal";
 import FavoritesPanel from "@/components/FavoritesPanel";
+import Leaderboard from "@/components/Leaderboard";
 import Footer from "@/components/Footer";
 
 const Index = () => {
@@ -75,9 +76,14 @@ const Index = () => {
           />
         </section>
 
-        {/* Joke Card */}
-        <section className="max-w-3xl mx-auto">
-          <JokeCard activeCategories={activeCategories} />
+        {/* Joke Card & Leaderboard Grid */}
+        <section className="grid lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
+          <div className="lg:col-span-2">
+            <JokeCard activeCategories={activeCategories} />
+          </div>
+          <div className="lg:col-span-1">
+            <Leaderboard />
+          </div>
         </section>
 
         {/* Stats Section */}
