@@ -6,7 +6,8 @@ class SoundEffects {
 
   private getContext(): AudioContext {
     if (!this.audioContext) {
-      this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const WebkitAudioContext = (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      this.audioContext = new (window.AudioContext || WebkitAudioContext)();
     }
     return this.audioContext;
   }

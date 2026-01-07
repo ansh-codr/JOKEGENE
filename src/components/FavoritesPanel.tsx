@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Heart, Trash2, X } from "lucide-react";
-import { toast } from "@/hooks/use-toast";
+import { useAuth } from "@/auth/AuthContext";
+import { useFavorites } from "@/favorites/FavoritesContext";
 import type { JokeCategory } from "./CategoryFilter";
 
 interface Joke {
@@ -44,32 +45,14 @@ interface FavoritesPanelProps {
 }
 
 const FavoritesPanel = ({ isOpen, onClose }: FavoritesPanelProps) => {
-  const [favorites, setFavorites] = useState<number[]>([]);
+  const { user, signInWithGoogle, firebaseEnabled } = useAuth();
+  const favorites = useFavorites();
   const [favoriteJokes, setFavoriteJokes] = useState<Joke[]>([]);
 
   useEffect(() => {
-    const savedFavorites = localStorage.getItem("jokeFavorites");
-    if (savedFavorites) {
-      const favIds = JSON.parse(savedFavorites);
-      setFavorites(favIds);
-      setFavoriteJokes(jokeDatabase.filter(joke => favIds.includes(joke.id)));
-    }
-  }, [isOpen]);
-
-  const removeFavorite = (id: number) => {
-    const newFavorites = favorites.filter(fid => fid !== id);
-    setFavorites(newFavorites);
-    setFavoriteJokes(jokeDatabase.filter(joke => newFavorites.includes(joke.id)));
-    localStorage.setItem("jokeFavorites", JSON.stringify(newFavorites));
-    toast({ description: "Removed from favorites" });
-  };
-
-  const clearAll = () => {
-    setFavorites([]);
-    setFavoriteJokes([]);
-    localStorage.removeItem("jokeFavorites");
-    toast({ description: "All favorites cleared" });
-  };
+    if (!isOpen) return;
+    setFavoriteJokes(jokeDatabase.filter((joke) => favorites.favoriteIds.includes(joke.id)));
+  }, [isOpen, favorites.favoriteIds]);
 
   if (!isOpen) return null;
 
@@ -108,7 +91,37 @@ const FavoritesPanel = ({ isOpen, onClose }: FavoritesPanelProps) => {
 
         {/* Content */}
         <div className="p-6 overflow-y-auto h-[calc(100%-8rem)]">
-          {favoriteJokes.length === 0 ? (
+          {!firebaseEnabled ? (
+            <div className="flex flex-col items-center justify-center h-full text-center">
+              <div className="w-20 h-20 rounded-full bg-muted/50 flex items-center justify-center mb-4">
+                <Heart className="w-10 h-10 text-muted-foreground" />
+              </div>
+              <h3 className="font-display font-bold text-lg text-foreground mb-2">
+                Favorites unavailable
+              </h3>
+              <p className="text-muted-foreground text-sm">
+                Configure Firebase to enable saving favorites.
+              </p>
+            </div>
+          ) : !user ? (
+            <div className="flex flex-col items-center justify-center h-full text-center">
+              <div className="w-20 h-20 rounded-full bg-muted/50 flex items-center justify-center mb-4">
+                <Heart className="w-10 h-10 text-muted-foreground" />
+              </div>
+              <h3 className="font-display font-bold text-lg text-foreground mb-2">
+                Sign in to save favorites
+              </h3>
+              <p className="text-muted-foreground text-sm mb-6">
+                You can browse jokes freely. Sign in only if you want to store favorites.
+              </p>
+              <button
+                onClick={() => void signInWithGoogle()}
+                className="px-6 py-3 rounded-2xl bg-muted/50 border border-white/10 text-foreground font-semibold hover:bg-muted transition-colors"
+              >
+                Sign in with Google
+              </button>
+            </div>
+          ) : favoriteJokes.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center">
               <div className="w-20 h-20 rounded-full bg-muted/50 flex items-center justify-center mb-4">
                 <Heart className="w-10 h-10 text-muted-foreground" />
@@ -138,7 +151,7 @@ const FavoritesPanel = ({ isOpen, onClose }: FavoritesPanelProps) => {
                       {joke.category}
                     </span>
                     <button
-                      onClick={() => removeFavorite(joke.id)}
+                      onClick={() => void favorites.removeFavorite(joke.id)}
                       className="p-2 rounded-lg bg-destructive/10 text-destructive opacity-0 group-hover:opacity-100 hover:bg-destructive/20 transition-all"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -151,10 +164,10 @@ const FavoritesPanel = ({ isOpen, onClose }: FavoritesPanelProps) => {
         </div>
 
         {/* Footer */}
-        {favoriteJokes.length > 0 && (
+        {user && favoriteJokes.length > 0 && (
           <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-white/5 bg-card/90 backdrop-blur-sm">
             <button
-              onClick={clearAll}
+              onClick={() => void favorites.clearAllFavorites()}
               className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-destructive/10 text-destructive font-semibold hover:bg-destructive/20 transition-colors"
             >
               <Trash2 className="w-4 h-4" />

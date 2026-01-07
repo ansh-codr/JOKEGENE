@@ -4,6 +4,8 @@ import { toast } from "@/hooks/use-toast";
 import { soundEffects } from "@/lib/soundEffects";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import type { JokeCategory } from "./CategoryFilter";
+import { useFavorites } from "@/favorites/FavoritesContext";
+import { generateJokeWithGemini } from "@/lib/gemini";
 
 interface Joke {
   id: number;
@@ -79,7 +81,6 @@ interface JokeCardProps {
 
 const JokeCard = ({ activeCategories }: JokeCardProps) => {
   const [currentJoke, setCurrentJoke] = useState<Joke | null>(null);
-  const [favorites, setFavorites] = useState<number[]>([]);
   const [ratings, setRatings] = useState<JokeRatings>({});
   const [showPunchline, setShowPunchline] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -88,13 +89,10 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
   const [isSlotMachine, setIsSlotMachine] = useState(false);
   const [slotDisplayJoke, setSlotDisplayJoke] = useState<Joke | null>(null);
 
-  // Load favorites and ratings from localStorage
+  const favorites = useFavorites();
+
+  // Load ratings from localStorage
   useEffect(() => {
-    const savedFavorites = localStorage.getItem("jokeFavorites");
-    if (savedFavorites) {
-      setFavorites(JSON.parse(savedFavorites));
-    }
-    
     const savedRatings = localStorage.getItem("jokeRatings");
     if (savedRatings) {
       setRatings(JSON.parse(savedRatings));
@@ -116,16 +114,42 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
     
     // Play click sound
     soundEffects.playClick();
-    
-    setTimeout(() => {
+
+    try {
+      await new Promise((r) => setTimeout(r, 400));
+
+      const categoryLabel =
+        activeCategories.length === 1
+          ? categoryLabels[activeCategories[0]]
+          : activeCategories.length > 1
+            ? "Mix of: " + activeCategories.map((c) => categoryLabels[c]).join(", ")
+            : undefined;
+
+      const ai = await generateJokeWithGemini({ categoryLabel });
+      if (ai) {
+        const fallbackCategory: JokeCategory = activeCategories[0] ?? "random";
+        setCurrentJoke({
+          id: Date.now(),
+          setup: ai.setup,
+          punchline: ai.punchline,
+          category: fallbackCategory,
+        });
+        return;
+      }
+
       const filteredJokes = getFilteredJokes();
-      const availableJokes = filteredJokes.filter(j => j.id !== currentJoke?.id);
+      const availableJokes = filteredJokes.filter((j) => j.id !== currentJoke?.id);
       const jokes = availableJokes.length > 0 ? availableJokes : filteredJokes;
       const randomJoke = jokes[Math.floor(Math.random() * jokes.length)];
       setCurrentJoke(randomJoke);
+    } catch (e) {
+      const filteredJokes = getFilteredJokes();
+      const randomJoke = filteredJokes[Math.floor(Math.random() * filteredJokes.length)];
+      setCurrentJoke(randomJoke);
+    } finally {
       setIsLoading(false);
-    }, 400);
-  }, [isLoading, isSlotMachine, currentJoke]);
+    }
+  }, [isLoading, isSlotMachine, currentJoke, activeCategories]);
 
   const generateRandomJoke = async () => {
     if (isSlotMachine || isLoading) return;
@@ -188,7 +212,7 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
     
     const currentRating = ratings[currentJoke.id] || { upvotes: 0, downvotes: 0, userVote: null };
     
-    let newRating = { ...currentRating };
+    const newRating = { ...currentRating };
     
     // If user already voted the same way, remove vote
     if (currentRating.userVote === voteType) {
@@ -231,19 +255,8 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
     if (!currentJoke) return;
     
     soundEffects.playClick();
-    
-    const newFavorites = favorites.includes(currentJoke.id)
-      ? favorites.filter(id => id !== currentJoke.id)
-      : [...favorites, currentJoke.id];
-    
-    setFavorites(newFavorites);
-    localStorage.setItem("jokeFavorites", JSON.stringify(newFavorites));
-    
-    toast({
-      description: favorites.includes(currentJoke.id) 
-        ? "Removed from favorites" 
-        : "Added to favorites! ❤️",
-    });
+
+    void favorites.toggleFavorite(currentJoke.id);
   }, [currentJoke, favorites]);
 
   // Keyboard shortcuts
@@ -284,7 +297,7 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
     window.open(`https://wa.me/?text=${text}`, "_blank");
   };
 
-  const isFavorite = currentJoke ? favorites.includes(currentJoke.id) : false;
+  const isFavorite = currentJoke ? favorites.isFavorite(currentJoke.id) : false;
   const currentRating = currentJoke ? (ratings[currentJoke.id] || { upvotes: 0, downvotes: 0, userVote: null }) : null;
   const netScore = currentRating ? currentRating.upvotes - currentRating.downvotes : 0;
 

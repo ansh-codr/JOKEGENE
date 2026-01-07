@@ -1,4 +1,5 @@
 import { Sparkles } from "lucide-react";
+import { useAuth } from "@/auth/AuthContext";
 
 const dailyPuns = [
   "Why don't scientists trust atoms? Because they make up everything! 🔬",
@@ -9,6 +10,8 @@ const dailyPuns = [
 ];
 
 const Header = () => {
+  const { user, isReady, signInWithGoogle, signOutUser, firebaseEnabled } = useAuth();
+
   return (
     <header className="relative z-50">
       {/* Main Header */}
@@ -32,11 +35,32 @@ const Header = () => {
             </div>
           </div>
 
-          {/* Nav Placeholder */}
-          <div className="hidden md:flex items-center gap-2">
-            <div className="px-4 py-2 rounded-xl bg-muted/50 text-sm font-medium text-muted-foreground">
+          {/* Right Side */}
+          <div className="flex items-center gap-2">
+            <div className="hidden md:flex px-4 py-2 rounded-xl bg-muted/50 text-sm font-medium text-muted-foreground">
               🎯 10,000+ Jokes
             </div>
+
+            {firebaseEnabled && isReady && (
+              <>
+                {user ? (
+                  <button
+                    onClick={() => void signOutUser()}
+                    className="px-4 py-2 rounded-xl bg-muted/50 border border-white/5 text-sm font-semibold text-foreground/80 hover:bg-muted hover:text-foreground transition-colors"
+                    title={user.email ?? "Signed in"}
+                  >
+                    Sign out
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => void signInWithGoogle()}
+                    className="px-4 py-2 rounded-xl bg-muted/50 border border-white/5 text-sm font-semibold text-foreground/80 hover:bg-muted hover:text-foreground transition-colors"
+                  >
+                    Sign in
+                  </button>
+                )}
+              </>
+            )}
           </div>
         </div>
       </div>
