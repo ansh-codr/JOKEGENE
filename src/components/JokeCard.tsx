@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
-import { Heart, Copy, Share2, RefreshCw, Check, ThumbsUp, ThumbsDown } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { Heart, Copy, Share2, RefreshCw, Check, ThumbsUp, ThumbsDown, Dices } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { soundEffects } from "@/lib/soundEffects";
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import type { JokeCategory } from "./CategoryFilter";
 
 interface Joke {
@@ -84,6 +85,8 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
   const [isLoading, setIsLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isDrumRolling, setIsDrumRolling] = useState(false);
+  const [isSlotMachine, setIsSlotMachine] = useState(false);
+  const [slotDisplayJoke, setSlotDisplayJoke] = useState<Joke | null>(null);
 
   // Load favorites and ratings from localStorage
   useEffect(() => {
@@ -106,7 +109,8 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
     return jokeDatabase.filter(joke => activeCategories.includes(joke.category));
   };
 
-  const generateNewJoke = async () => {
+  const generateNewJoke = useCallback(async () => {
+    if (isLoading || isSlotMachine) return;
     setIsLoading(true);
     setShowPunchline(false);
     
@@ -121,9 +125,45 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
       setCurrentJoke(randomJoke);
       setIsLoading(false);
     }, 400);
+  }, [isLoading, isSlotMachine, currentJoke]);
+
+  const generateRandomJoke = async () => {
+    if (isSlotMachine || isLoading) return;
+    
+    setIsSlotMachine(true);
+    setShowPunchline(false);
+    soundEffects.playSlotMachine();
+    
+    // Rapid cycling through jokes
+    const duration = 2000;
+    const startTime = Date.now();
+    
+    const cycleJokes = () => {
+      const elapsed = Date.now() - startTime;
+      if (elapsed < duration) {
+        const randomJoke = jokeDatabase[Math.floor(Math.random() * jokeDatabase.length)];
+        setSlotDisplayJoke(randomJoke);
+        
+        // Slow down the cycling as we approach the end
+        const progress = elapsed / duration;
+        const delay = 50 + progress * 200;
+        setTimeout(cycleJokes, delay);
+      } else {
+        // Final selection
+        const finalJoke = jokeDatabase[Math.floor(Math.random() * jokeDatabase.length)];
+        setCurrentJoke(finalJoke);
+        setSlotDisplayJoke(null);
+        setIsSlotMachine(false);
+        soundEffects.playJackpot();
+      }
+    };
+    
+    cycleJokes();
   };
 
-  const revealPunchline = async () => {
+  const revealPunchline = useCallback(async () => {
+    if (showPunchline || !currentJoke || isDrumRolling) return;
+    
     // Play drum roll then rimshot
     setIsDrumRolling(true);
     await soundEffects.playDrumRoll(1.2);
@@ -133,7 +173,15 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
       setIsDrumRolling(false);
       await soundEffects.playRimshot();
     }, 1200);
-  };
+  }, [showPunchline, currentJoke, isDrumRolling]);
+
+  const handleVoteUp = useCallback(() => {
+    if (currentJoke) handleVote('up');
+  }, [currentJoke, ratings]);
+
+  const handleVoteDown = useCallback(() => {
+    if (currentJoke) handleVote('down');
+  }, [currentJoke, ratings]);
 
   const handleVote = async (voteType: 'up' | 'down') => {
     if (!currentJoke) return;
@@ -179,7 +227,7 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
     localStorage.setItem("jokeRatings", JSON.stringify(newRatings));
   };
 
-  const toggleFavorite = () => {
+  const toggleFavorite = useCallback(() => {
     if (!currentJoke) return;
     
     soundEffects.playClick();
@@ -196,7 +244,17 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
         ? "Removed from favorites" 
         : "Added to favorites! ❤️",
     });
-  };
+  }, [currentJoke, favorites]);
+
+  // Keyboard shortcuts
+  useKeyboardShortcuts({
+    onNewJoke: generateNewJoke,
+    onRevealPunchline: revealPunchline,
+    onToggleFavorite: toggleFavorite,
+    onVoteUp: handleVoteUp,
+    onVoteDown: handleVoteDown,
+    enabled: !isSlotMachine,
+  });
 
   const copyToClipboard = async () => {
     if (!currentJoke) return;
@@ -289,7 +347,19 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
 
         {/* Joke Content */}
         <div className="min-h-[200px] flex flex-col justify-center">
-          {isLoading ? (
+          {isSlotMachine ? (
+            <div className="flex flex-col items-center justify-center gap-4">
+              <div className="flex items-center gap-3">
+                <Dices className="w-8 h-8 text-primary animate-spin" />
+                <span className="text-xl font-bold text-gradient-neon animate-pulse">🎰 Spinning...</span>
+              </div>
+              {slotDisplayJoke && (
+                <p className="font-display font-extrabold text-xl sm:text-2xl leading-relaxed text-foreground/50 text-center animate-pulse">
+                  {slotDisplayJoke.setup}
+                </p>
+              )}
+            </div>
+          ) : isLoading ? (
             <div className="flex items-center justify-center gap-3">
               <RefreshCw className="w-6 h-6 text-primary animate-spin" />
               <span className="text-muted-foreground font-medium">Finding a good one...</span>
@@ -370,16 +440,45 @@ const JokeCard = ({ activeCategories }: JokeCardProps) => {
         </div>
       </div>
 
-      {/* Generate Button - Floating Below */}
-      <div className="flex justify-center -mt-7 relative z-10">
+      {/* Action Buttons - Floating Below */}
+      <div className="flex flex-wrap justify-center gap-3 -mt-7 relative z-10">
         <button
           onClick={generateNewJoke}
-          disabled={isLoading}
-          className="group flex items-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-br from-primary/90 to-primary text-primary-foreground font-display font-bold text-lg shadow-clay-button transition-all duration-300 hover:shadow-clay-button-hover hover:-translate-y-1 active:scale-[0.92] active:shadow-clay-pressed disabled:opacity-50 disabled:cursor-not-allowed"
+          disabled={isLoading || isSlotMachine}
+          className="group flex items-center gap-3 px-6 py-4 rounded-2xl bg-gradient-to-br from-primary/90 to-primary text-primary-foreground font-display font-bold text-base sm:text-lg shadow-clay-button transition-all duration-300 hover:shadow-clay-button-hover hover:-translate-y-1 active:scale-[0.92] active:shadow-clay-pressed disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <RefreshCw className={`w-5 h-5 transition-transform duration-300 ${isLoading ? 'animate-spin' : 'group-hover:rotate-180'}`} />
-          <span>Generate New Joke</span>
+          <span className="hidden sm:inline">New Joke</span>
+          <kbd className="hidden md:inline-flex items-center px-2 py-0.5 rounded bg-white/20 text-xs font-mono">Space</kbd>
         </button>
+        
+        <button
+          onClick={generateRandomJoke}
+          disabled={isLoading || isSlotMachine}
+          className="group flex items-center gap-3 px-6 py-4 rounded-2xl bg-gradient-to-br from-amber-500/90 to-amber-600 text-white font-display font-bold text-base sm:text-lg shadow-clay-button transition-all duration-300 hover:shadow-clay-button-hover hover:-translate-y-1 active:scale-[0.92] active:shadow-clay-pressed disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <Dices className={`w-5 h-5 transition-transform duration-300 ${isSlotMachine ? 'animate-spin' : 'group-hover:rotate-12'}`} />
+          <span className="hidden sm:inline">Random</span>
+          <span className="text-lg">🎰</span>
+        </button>
+      </div>
+
+      {/* Keyboard Shortcuts Hint */}
+      <div className="flex justify-center mt-4">
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground/60">
+          <span className="hidden md:inline">Shortcuts:</span>
+          <kbd className="px-1.5 py-0.5 rounded bg-muted/30 font-mono">Space</kbd>
+          <span className="hidden sm:inline">new</span>
+          <span className="text-muted-foreground/30">•</span>
+          <kbd className="px-1.5 py-0.5 rounded bg-muted/30 font-mono">Enter</kbd>
+          <span className="hidden sm:inline">reveal</span>
+          <span className="text-muted-foreground/30">•</span>
+          <kbd className="px-1.5 py-0.5 rounded bg-muted/30 font-mono">F</kbd>
+          <span className="hidden sm:inline">favorite</span>
+          <span className="text-muted-foreground/30">•</span>
+          <kbd className="px-1.5 py-0.5 rounded bg-muted/30 font-mono">↑↓</kbd>
+          <span className="hidden sm:inline">vote</span>
+        </div>
       </div>
     </div>
   );
